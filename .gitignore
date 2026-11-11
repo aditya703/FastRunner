@@ -1,0 +1,22 @@
+# build + runtime output
+build/
+logs/*
+!logs/.gitkeep
+.venv/
+__pycache__/
+*.pyc
+
+# generated model (rebuild with scripts/generate_sdf.py). Remove this line if you want snapshots tracked.
+models/fastrunner/model.sdf
+
+# OS / editors
+.DS_Store
+.vscode/
+*.swp
+
+# SolidWorks temp/lock files
+~$*
+*.SLDBAK
+
+# Claude Code personal settings
+.claude/settings.local.json

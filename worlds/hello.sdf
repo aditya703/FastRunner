@@ -1,0 +1,54 @@
+<?xml version="1.0" ?>
+<!-- M0 smoke test: does our System plugin load and tick inside gz-sim 10?
+     A ball drops onto a ground plane so physics is actually doing something. -->
+<sdf version="1.11">
+  <world name="hello">
+    <!-- 0.5 ms: the spec's starting dt. real_time_factor 0 = run as fast as possible (headless batch). -->
+    <physics name="half_ms" type="dart">
+      <max_step_size>0.0005</max_step_size>
+      <real_time_factor>0</real_time_factor>
+    </physics>
+
+    <!-- Declaring any world <plugin> disables gz-sim's default system set,
+         so list the ones we need explicitly. -->
+    <plugin filename="gz-sim-physics-system" name="gz::sim::systems::Physics"/>
+    <plugin filename="gz-sim-user-commands-system" name="gz::sim::systems::UserCommands"/>
+    <plugin filename="gz-sim-scene-broadcaster-system" name="gz::sim::systems::SceneBroadcaster"/>
+
+    <plugin filename="FastRunnerSystem" name="fastrunner::FastRunnerSystem">
+      <greeting>hello from FastRunner (M0)</greeting>
+      <print_every>500</print_every>
+    </plugin>
+
+    <light type="directional" name="sun">
+      <cast_shadows>true</cast_shadows>
+      <pose>0 0 10 0 0 0</pose>
+      <diffuse>0.8 0.8 0.8 1</diffuse>
+      <direction>-0.5 0.1 -0.9</direction>
+    </light>
+
+    <model name="ground_plane">
+      <static>true</static>
+      <link name="link">
+        <collision name="collision">
+          <geometry><plane><normal>0 0 1</normal><size>20 20</size></plane></geometry>
+        </collision>
+        <visual name="visual">
+          <geometry><plane><normal>0 0 1</normal><size>20 20</size></plane></geometry>
+        </visual>
+      </link>
+    </model>
+
+    <model name="ball">
+      <pose>0 0 1.4 0 0 0</pose>
+      <link name="link">
+        <inertial>
+          <mass>1.0</mass>
+          <inertia><ixx>0.004</ixx><iyy>0.004</iyy><izz>0.004</izz></inertia>
+        </inertial>
+        <collision name="collision"><geometry><sphere><radius>0.1</radius></sphere></geometry></collision>
+        <visual name="visual"><geometry><sphere><radius>0.1</radius></sphere></geometry></visual>
+      </link>
+    </model>
+  </world>
+</sdf>

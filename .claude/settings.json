@@ -1,0 +1,35 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(gz *)",
+      "Bash(scripts/sim.sh *)",
+      "Bash(bash scripts/sim.sh *)",
+      "Bash(cmake *)",
+      "Bash(make *)",
+      "Bash(python3 *)",
+      "Bash(.venv/bin/python *)",
+      "Bash(.venv/bin/pip install -r requirements.txt)",
+      "Bash(git status)",
+      "Bash(git diff *)",
+      "Bash(git log *)",
+      "Bash(git add *)",
+      "Bash(uname *)",
+      "Bash(brew list *)",
+      "Bash(brew info *)",
+      "WebFetch(domain:gazebosim.org)",
+      "WebFetch(domain:github.com)",
+      "WebFetch(domain:raw.githubusercontent.com)"
+    ],
+    "ask": [
+      "Bash(git commit *)",
+      "Bash(git push *)",
+      "Bash(brew install *)",
+      "Bash(brew upgrade *)",
+      "Bash(pip install *)"
+    ],
+    "deny": [
+      "Bash(rm -rf *)",
+      "Bash(sudo *)"
+    ]
+  }
+}
