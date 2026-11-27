@@ -484,7 +484,7 @@
            joint, so the AchillesCoupling plugin holds the two holes together with
            a stiff spring-damper. point_b's z of -0.020 m puts the foot's heel point
            on the achilles' mid-plane, so the spring has no sideways pull.
-           Build: cmake -S plugins/achilles_coupling -B build && cmake --build build
+           Build: cmake -S plugins/achilles_coupling -B build && cmake build build
            Run with: GZ_SIM_SYSTEM_PLUGIN_PATH=$PWD/build/lib -->
       <plugin filename="AchillesCoupling" name="fastrunner::AchillesCoupling">
         <link_a>right_achilles</link_a>
@@ -883,7 +883,7 @@
            joint, so the AchillesCoupling plugin holds the two holes together with
            a stiff spring-damper. point_b's z of -0.020 m puts the foot's heel point
            on the achilles' mid-plane, so the spring has no sideways pull.
-           Build: cmake -S plugins/achilles_coupling -B build && cmake --build build
+           Build: cmake -S plugins/achilles_coupling -B build && cmake build build
            Run with: GZ_SIM_SYSTEM_PLUGIN_PATH=$PWD/build/lib -->
       <plugin filename="AchillesCoupling" name="fastrunner::AchillesCoupling">
         <link_a>left_achilles</link_a>
@@ -893,6 +893,192 @@
         <stiffness>5e4</stiffness>
         <damping>50</damping>
         <print_every>0</print_every>
+      </plugin>
+
+      <!-- ===================== Springs =====================
+           FastRunnerSprings turns each spring into joint torques:
+           x = sum(arm * (q - offset)), F = k(x) x + b xdot, tau = -F * arm.
+           Build: cmake -S plugins -B build/plugins && cmake --build build/plugins
+           Run with: GZ_SIM_SYSTEM_PLUGIN_PATH=$PWD/build/plugins/lib
+           The log is written relative to the folder gz sim is started from.
+           In the GUI: springs with a <draw> appear as cylinders, grey when
+           slack, yellow -> red as the force rises. Add the Topic Viewer and
+           Plotting plugins and drag /fastrunner/springs/<name>/force (or
+           /stretch, /active) onto the plot. -->
+      <plugin filename="FastRunnerSprings" name="fastrunner::FastRunnerSprings">
+        <log_file>logs/springs.csv</log_file>
+        <print_every>250</print_every>
+        <draw_rate>30</draw_rate>
+        <publish_rate>200</publish_rate>
+
+        <!-- Spring A, knee suspension. Holds the body weight in stance, slack in
+             swing. Lever arm 0.075 m about the knee: 40,000 N/m for the first
+             15 mm (225 N*m/rad), then 116,500 N/m (655 N*m/rad), damping
+             1500 N*s/m (8.4 N*m*s/rad), force capped at 3500 N.
+             Direction: +q bends the knee further (it starts bent +60 deg), which
+             is how the leg folds under load, so x = 0.075 * (q - offset) and the
+             torque -F * 0.075 opposes the fold. It only pushes (unilateral).
+             Rest angle: offset 0 = the starting 60 deg bend. The paper gives no
+             value; this is a placeholder to tune once the hip is controlled.
+             Stance = any contact on the foot or toes. release_delay keeps it on
+             for 20 ms after contact ends, so a bouncing contact can't make the
+             force chatter on and off.
+             Drawn from the femur 60 mm above the hip to the tibia 70 mm above
+             the knee (the paper's attachments), between the two plates. That
+             line lengthens as the knee bends, like the real tension spring;
+             its lever arm about the knee is ~0.066 m at the start pose, close
+             to the 0.075 m used for the force. -->
+        <spring name="A_left">
+          <joint name="left_knee" arm="0.075" offset="0"/>
+          <stage k="40000" up_to="0.015"/>
+          <stage k="116500"/>
+          <damping>1500</damping>
+          <max_force>3500</max_force>
+          <unilateral>true</unilateral>
+          <contact_link>left_foot</contact_link>
+          <contact_link>left_toe1</contact_link>
+          <contact_link>left_toe2</contact_link>
+          <contact_link>left_toe3</contact_link>
+          <release_delay>0.02</release_delay>
+          <draw link_a="left_femur" point_a="-0.06 0 -0.0105"
+                link_b="left_tibia" point_b="-0.07 0 0.0105"/>
+        </spring>
+
+        <!-- Right leg: the mirror image, where the same joint angle gives the
+             mirrored motion, so the parameters are identical. The drawing
+             points have z negated, like every pose on this leg. -->
+        <spring name="A_right">
+          <joint name="right_knee" arm="0.075" offset="0"/>
+          <stage k="40000" up_to="0.015"/>
+          <stage k="116500"/>
+          <damping>1500</damping>
+          <max_force>3500</max_force>
+          <unilateral>true</unilateral>
+          <contact_link>right_foot</contact_link>
+          <contact_link>right_toe1</contact_link>
+          <contact_link>right_toe2</contact_link>
+          <contact_link>right_toe3</contact_link>
+          <release_delay>0.02</release_delay>
+          <draw link_a="right_femur" point_a="-0.06 0 0.0105"
+                link_b="right_tibia" point_b="-0.07 0 -0.0105"/>
+        </spring>
+
+        <!-- Spring B, toe suspension. A spring in series with a cable that runs
+             over a pulley at the first toe joint (d), from the foot to toe 1.
+             It holds the toes against the ground in stance and pushes off with
+             them; when the toes curl it goes slack. No contact gate: it is
+             passive and works by angle alone.
+             Lever arm 0.025 m (the pulley radius): 108,000 N/m (67.5 N*m/rad),
+             damping 845 N*s/m (0.53 N*m*s/rad). No force cap in the table.
+             Direction: +q on the toe1 joint curls the toe tip down and back
+             (from the start pose, the foot and toe point down and forward).
+             The ground pushes the tip the other way, -q, so the arm is -0.025:
+             x = -0.025 * q > 0 when the toe is bent up, and the torque
+             +0.025 * F pushes it back down, which is the push-off. Slack for
+             q >= 0. Offset 0: the cable is just taut with the toe in line with
+             the foot (the table's "active when theta_d > 0").
+             Drawn on the foot's +y (back) side, from 80 mm before the joint to
+             60 mm along toe 1, between the two plates: that side lengthens
+             when the toe bends up. -->
+        <spring name="B_left">
+          <joint name="left_toe1_joint" arm="-0.025" offset="0"/>
+          <stage k="108000"/>
+          <damping>845</damping>
+          <unilateral>true</unilateral>
+          <draw link_a="left_foot" point_a="0.451 0.025 -0.0085"
+                link_b="left_toe1" point_b="0.06 0.025 0.0085"/>
+        </spring>
+
+        <spring name="B_right">
+          <joint name="right_toe1_joint" arm="-0.025" offset="0"/>
+          <stage k="108000"/>
+          <damping>845</damping>
+          <unilateral>true</unilateral>
+          <draw link_a="right_foot" point_a="0.451 0.025 0.0085"
+                link_b="right_toe1" point_b="0.06 0.025 -0.0085"/>
+        </spring>
+
+        <!-- Spring C, front extensor. Paper: attached from the body below and
+             behind the hip to the tibia above the knee, so it crosses both the
+             hip and the knee. It is modelled as a real two-point spring: the
+             stretch comes from the distance between the two points (the
+             paper's non-linear elongation), and the force acts along that
+             line, which gives the hip and knee their torques automatically.
+             Table: 4,000 N/m for the first 80 mm, then 18,000 N/m, damping
+             330 N*s/m, tension only (a cable).
+             Attachments (the paper gives no numbers, these are placeholders):
+               torso (0.10, -0.10): 100 mm behind and 100 mm below the hip.
+                 Torso +x is world -x (backward, the toes point +x) and torso
+                 +y is up.
+               tibia (-0.08, 0): 80 mm up the tibia's extension past the knee.
+             Both points sit in the tibia's plane (torso z -0.126 on the left)
+             so the force has no sideways component.
+             What this geometry does: the line gets longer as the hip swings
+             forward (-q) or the knee bends (+q), and shorter on a backward
+             swing. So it brakes the forward swing and straightens the knee,
+             i.e. it acts at the end of the FORWARD swing. The paper's text
+             says C acts at the end of the backward swing; its attachment
+             description and that sentence disagree. This follows the
+             attachments.
+             Rest length: slack 0 = just taut at the start pose (0.222 m), a
+             placeholder to tune with the hip trajectory. -->
+        <spring name="C_left">
+          <attach link_a="torso" point_a="0.10 -0.10 -0.126"
+                  link_b="left_tibia" point_b="-0.08 0 0"/>
+          <slack>0</slack>
+          <stage k="4000" up_to="0.08"/>
+          <stage k="18000"/>
+          <damping>330</damping>
+          <unilateral>true</unilateral>
+        </spring>
+
+        <spring name="C_right">
+          <attach link_a="torso" point_a="0.10 -0.10 0.126"
+                  link_b="right_tibia" point_b="-0.08 0 0"/>
+          <slack>0</slack>
+          <stage k="4000" up_to="0.08"/>
+          <stage k="18000"/>
+          <damping>330</damping>
+          <unilateral>true</unilateral>
+        </spring>
+
+        <!-- Spring D, back extensor. Paper: attached from the body above and
+             in front of the hip to the tibia above the knee. Same model and
+             values as C (4,000 N/m for 80 mm, then 18,000 N/m, damping
+             330 N*s/m, tension only), mirrored to the other side of the hip.
+             Attachments (placeholders, like C):
+               torso (-0.10, 0.10): 100 mm in front of and 100 mm above the hip
+                 (torso -x is world +x, forward; torso +y is up).
+               tibia (-0.08, 0): the same point as C, 80 mm up the tibia's
+                 extension past the knee.
+             Both points sit in the tibia's plane, like C.
+             What this geometry does: the line gets longer as the hip swings
+             backward (+q) or the knee bends (+q). So it brakes the backward
+             swing and straightens the knee, i.e. it acts at the end of the
+             BACKWARD swing. The paper's text says D acts at the end of the
+             forward swing; as with C, this follows the attachments, so C and
+             D swap roles relative to the text.
+             Rest length: slack 0 = just taut at the start pose (0.344 m), a
+             placeholder to tune with the hip trajectory. -->
+        <spring name="D_left">
+          <attach link_a="torso" point_a="-0.10 0.10 -0.126"
+                  link_b="left_tibia" point_b="-0.08 0 0"/>
+          <slack>0</slack>
+          <stage k="4000" up_to="0.08"/>
+          <stage k="18000"/>
+          <damping>330</damping>
+          <unilateral>true</unilateral>
+        </spring>
+
+        <spring name="D_right">
+          <attach link_a="torso" point_a="-0.10 0.10 0.126"
+                  link_b="right_tibia" point_b="-0.08 0 0"/>
+          <slack>0</slack>
+          <stage k="4000" up_to="0.08"/>
+          <stage k="18000"/>
+          <damping>330</damping>
+          <unilateral>true</unilateral>
+        </spring>
       </plugin>
     </model>
   </world>
