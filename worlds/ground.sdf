@@ -1,0 +1,899 @@
+<?xml version="1.0" ?>
+<!-- Minimal world: flat ground, a sun, gravity, and the systems needed for
+     physics and the GUI. Add models with <include> or <model> blocks. -->
+<sdf version="1.11">
+  <world name="ground">
+    <physics name="1ms" type="dart">
+      <max_step_size>0.001</max_step_size>
+      <real_time_factor>1.0</real_time_factor>
+    </physics>
+
+    <gravity>0 0 -9.81</gravity>
+
+    <!-- Declaring any world <plugin> turns off gz-sim's default system set,
+         so these are listed explicitly. -->
+    <plugin filename="gz-sim-physics-system" name="gz::sim::systems::Physics"/>
+    <plugin filename="gz-sim-user-commands-system" name="gz::sim::systems::UserCommands"/>
+    <plugin filename="gz-sim-scene-broadcaster-system" name="gz::sim::systems::SceneBroadcaster"/>
+
+    <scene>
+      <ambient>0.4 0.4 0.4 1</ambient>
+      <background>0.7 0.7 0.7 1</background>
+      <shadows>true</shadows>
+    </scene>
+
+    <light type="directional" name="sun">
+      <cast_shadows>true</cast_shadows>
+      <pose>0 0 10 0 0 0</pose>
+      <diffuse>0.8 0.8 0.8 1</diffuse>
+      <specular>0.2 0.2 0.2 1</specular>
+      <direction>-0.5 0.1 -0.9</direction>
+    </light>
+
+    <model name="ground_plane">
+      <static>true</static>
+      <link name="link">
+        <collision name="collision">
+          <geometry>
+            <plane><normal>0 0 1</normal><size>100 100</size></plane>
+          </geometry>
+          <surface>
+            <friction><ode><mu>1.0</mu><mu2>1.0</mu2></ode></friction>
+          </surface>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <plane><normal>0 0 1</normal><size>100 100</size></plane>
+          </geometry>
+          <material>
+            <ambient>0.8 0.8 0.8 1</ambient>
+            <diffuse>0.8 0.8 0.8 1</diffuse>
+            <specular>0.8 0.8 0.8 1</specular>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <!-- FastRunner torso. The link origin is the torso's centre of mass.
+         The STL is in mm with its origin at a corner, so the mesh is scaled
+         by 0.001 and shifted by -CoM. Mass is the paper's 16.5 kg; inertia
+         is computed from the STL assuming uniform density. -->
+    <model name="fastrunner">
+      <!-- z = 1.40 m (the paper's hip height): with the knee at 60 deg and the
+           ankle at -91 deg, the leg reaches ~1.34 m below the hip, so this
+           starts the toe tip ~6 cm above the ground. -->
+      <pose>0 0 1.40 1.5708 0 3.1416</pose>
+      <link name="torso">
+        <inertial>
+          <mass>16.5</mass>
+          <inertia>
+            <ixx>0.29736</ixx><iyy>0.27978</iyy><izz>0.50674</izz>
+            <ixy>0</ixy><ixz>0</ixz><iyz>0</iyz>
+          </inertia>
+        </inertial>
+        <!-- Collision uses a box matching the mesh's bounding box (0.48 x 0.48 x 0.16 m). -->
+        <collision name="collision">
+          <geometry><box><size>0.48 0.48 0.16</size></box></geometry>
+        </collision>
+        <visual name="visual">
+          <pose>-0.24 -0.24 -0.08 0 0 0</pose>
+          <geometry>
+            <mesh>
+              <uri>../cad/Torso_Body.STL</uri>
+              <scale>0.001 0.001 0.001</scale>
+            </mesh>
+          </geometry>
+          <material>
+            <ambient>0.3 0.4 0.6 1</ambient>
+            <diffuse>0.3 0.4 0.6 1</diffuse>
+            <specular>0.2 0.2 0.2 1</specular>
+          </material>
+        </visual>
+      </link>
+
+      <!-- Robot front = world +x. Joint angles follow the paper's convention:
+           seen from the side with the front to the right, each angle is measured
+           anticlockwise-positive. The hip is the femur's direction from the
+           torso's front axis (torso +x). Every other joint is the child link's
+           direction relative to its parent's (each link's x axis runs along its
+           joint-hole line). Every leg joint axis is +z in its link frame
+           (= world -y), which is anticlockwise in that view, so SDF joint
+           position = paper angle - (paper angle at the pose written below).
+           Limits are given as <lower>/<upper> in that SDF joint position. -->
+      <!-- ===================== Right leg =====================
+           On the torso's +z side (world -y). Each link's pose is relative to
+           its parent link: torso -> femur -> tibia -> foot -> toe1 -> toe2 ->
+           toe3, and femur -> achilles. -->
+      <!-- Femur. The link origin is the hip axis: the 24 mm hole at (83, 34) mm
+           in the STL, which lines up with the torso's 24 mm centre hole. The
+           knee hole is at (366, 34) mm, 283 mm away (the paper's femur length).
+           Pose relative to the torso frame: the femur's 22 mm plate sits 14 mm
+           outside the torso's +z face, leaving room for the 12 mm achilles
+           (plus 1 mm gaps) on the femur's inner side. Yaw -90 deg points hip->knee
+           (STL +x) along torso -y, which is straight down with the torso's
+           current roll of 90 deg. -->
+      <link name="right_femur">
+        <pose relative_to="torso">0 0 0.105 0 0 -1.5708</pose>
+        <inertial>
+          <!-- CoM from the STL, relative to the hip axis. Mass from the paper (2.10 kg). -->
+          <pose>0.11632 0.03315 0 0 0 0</pose>
+          <mass>2.10</mass>
+          <inertia>
+            <ixx>0.00226</ixx><iyy>0.02383</iyy><izz>0.02592</izz>
+            <ixy>-0.00060</ixy><ixz>0</ixz><iyz>0</iyz>
+          </inertia>
+        </inertial>
+        <!-- Collision uses a box matching the mesh's bounding box (0.393 x 0.146 x 0.022 m). -->
+        <collision name="collision">
+          <pose>0.11345 0.039 0 0 0 0</pose>
+          <geometry><box><size>0.393 0.146 0.022</size></box></geometry>
+        </collision>
+        <visual name="visual">
+          <pose>-0.083 -0.034 -0.011 0 0 0</pose>
+          <geometry>
+            <mesh>
+              <uri>../cad/Femur 1.STL</uri>
+              <scale>0.001 0.001 0.001</scale>
+            </mesh>
+          </geometry>
+          <material>
+            <ambient>0.8 0.5 0.2 1</ambient>
+            <diffuse>0.8 0.5 0.2 1</diffuse>
+            <specular>0.2 0.2 0.2 1</specular>
+          </material>
+        </visual>
+      </link>
+
+      <!-- Hip: unactuated, limited to the paper's range. The axis is the torso's z axis
+           (the disc's thickness direction), expressed in the femur frame. -->
+      <joint name="right_hip" type="revolute">
+        <parent>torso</parent>
+        <child>right_femur</child>
+        <axis>
+          <xyz>0 0 1</xyz>
+          <!-- Paper range [-90, 10] deg; this pose is -90.00 deg,
+               so relative to it: [0.00, 100.00] deg. -->
+          <limit>
+            <lower>0.000000</lower>
+            <upper>1.745329</upper>
+          </limit>
+        </axis>
+      </joint>
+
+      <!-- Tibia. The link origin is the knee axis: the 16 mm hole at (91, 54.5) mm
+           in the STL, matching the femur's 16 mm knee hole. The ankle hole is at
+           (728, 54.5) mm, 637 mm away (the paper's tibia length).
+           Pose relative to the femur frame: origin on the femur's knee hole
+           (0.283 m along femur +x). The 18 mm plate sits 1 mm outside the femur's
+           outer (+z) face. Yaw +60 deg bends the knee (toward world +x). This
+           starting bend is chosen so the achilles four-bar closes exactly with
+           a ~90 deg transmission angle; a straight leg is a singular four-bar. -->
+      <link name="right_tibia">
+        <pose relative_to="right_femur">0.283 0 0.021 0 0 1.047198</pose>
+        <inertial>
+          <!-- CoM from the STL, relative to the knee axis. Mass from the paper (1.50 kg). -->
+          <pose>0.3349 -0.00332 0 0 0 0</pose>
+          <mass>1.50</mass>
+          <inertia>
+            <ixx>0.00049</ixx><iyy>0.08819</iyy><izz>0.08859</izz>
+            <ixy>0.00189</ixy><ixz>0</ixz><iyz>0</iyz>
+          </inertia>
+        </inertial>
+        <!-- Collision uses a box matching the mesh's bounding box (0.850 x 0.0885 x 0.018 m). -->
+        <collision name="collision">
+          <pose>0.334 -0.01027 0 0 0 0</pose>
+          <geometry><box><size>0.85 0.0885 0.018</size></box></geometry>
+        </collision>
+        <visual name="visual">
+          <pose>-0.091 -0.0545 -0.009 0 0 0</pose>
+          <geometry>
+            <mesh>
+              <uri>../cad/Tibia.STL</uri>
+              <scale>0.001 0.001 0.001</scale>
+            </mesh>
+          </geometry>
+          <material>
+            <ambient>0.3 0.6 0.3 1</ambient>
+            <diffuse>0.3 0.6 0.3 1</diffuse>
+            <specular>0.2 0.2 0.2 1</specular>
+          </material>
+        </visual>
+      </link>
+
+      <!-- Knee: unactuated, limited to the paper's range. Axis is the femur/tibia z axis. -->
+      <joint name="right_knee" type="revolute">
+        <parent>right_femur</parent>
+        <child>right_tibia</child>
+        <axis>
+          <xyz>0 0 1</xyz>
+          <!-- Paper range [50, 115] deg; this pose is 60.00 deg,
+               so relative to it: [-10.00, 55.00] deg. -->
+          <limit>
+            <lower>-0.174533</lower>
+            <upper>0.959931</upper>
+          </limit>
+        </axis>
+      </joint>
+
+      <!-- Foot. The link origin is the ankle axis: the 16 mm hole at (54, 19) mm
+           in the STL, matching the tibia's 16 mm ankle hole. The toe hole is at
+           (585, 19) mm, 531 mm away (the paper's foot length).
+           Pose relative to the tibia frame: origin on the tibia's ankle hole
+           (0.637 m along tibia +x). The 18 mm plate sits 1 mm off the tibia's
+           inner (-z) face, so it is sandwiched between the tibia and the
+           achilles. Yaw -91.07 deg is the ankle angle that closes the achilles
+           four-bar exactly at the 60 deg knee bend. -->
+      <link name="right_foot">
+        <pose relative_to="right_tibia">0.637 0 -0.019 0 0 -1.589543</pose>
+        <inertial>
+          <!-- CoM from the STL, relative to the ankle axis. Mass from the paper (1.50 kg). -->
+          <pose>0.25458 0.00077 0 0 0 0</pose>
+          <mass>1.50</mass>
+          <inertia>
+            <ixx>0.00030</ixx><iyy>0.04682</iyy><izz>0.04703</izz>
+            <ixy>0.00005</ixy><ixz>0</ixz><iyz>0</iyz>
+          </inertia>
+        </inertial>
+        <!-- Collision uses a box matching the mesh's bounding box (0.604 x 0.057 x 0.018 m). -->
+        <collision name="collision">
+          <pose>0.24795 0.0095 0 0 0 0</pose>
+          <geometry><box><size>0.6039 0.057 0.018</size></box></geometry>
+        </collision>
+        <visual name="visual">
+          <pose>-0.054 -0.019 -0.009 0 0 0</pose>
+          <geometry>
+            <mesh>
+              <uri>../cad/Foot.STL</uri>
+              <scale>0.001 0.001 0.001</scale>
+            </mesh>
+          </geometry>
+          <material>
+            <ambient>0.7 0.3 0.3 1</ambient>
+            <diffuse>0.7 0.3 0.3 1</diffuse>
+            <specular>0.2 0.2 0.2 1</specular>
+          </material>
+        </visual>
+      </link>
+
+      <!-- Ankle: unactuated, limited to the paper's range. Axis is the tibia/foot z axis. -->
+      <joint name="right_ankle" type="revolute">
+        <parent>right_tibia</parent>
+        <child>right_foot</child>
+        <axis>
+          <xyz>0 0 1</xyz>
+          <!-- Paper range [-155, 0] deg; this pose is -91.07 deg,
+               so relative to it: [-63.93, 91.07] deg. -->
+          <limit>
+            <lower>-1.115717</lower>
+            <upper>1.589543</upper>
+          </limit>
+        </axis>
+      </joint>
+
+      <!-- Toe 1. The link origin is its proximal joint: the 12 mm hole at (14, 14) mm
+           in the STL. Its distal hole is at (156, 14) mm, 142 mm away (the paper's
+           toe1 length). Pose relative to the foot frame: origin on the foot's toe
+           hole (0.531 m along foot +x). The 14 mm plate sits 1 mm outside the
+           foot's outer (+z) face. Zero yaw keeps it in line with the foot. -->
+      <link name="right_toe1">
+        <pose relative_to="right_foot">0.531 0 0.017 0 0 0</pose>
+        <inertial>
+          <!-- CoM from the STL, relative to the joint. Mass from the paper (0.60 kg). -->
+          <pose>0.07153 0.00072 0 0 0 0</pose>
+          <mass>0.60</mass>
+          <inertia>
+            <ixx>6.2263e-05</ixx><iyy>1.4529e-03</iyy><izz>1.4956e-03</izz>
+            <ixy>1.4147e-06</ixy><ixz>0</ixz><iyz>0</iyz>
+          </inertia>
+        </inertial>
+        <!-- Collision uses a box matching the mesh's bounding box (0.170 x 0.0382 x 0.014 m). -->
+        <collision name="collision">
+          <pose>0.07095 0.0051 0 0 0 0</pose>
+          <geometry><box><size>0.1699 0.0382 0.014</size></box></geometry>
+        </collision>
+        <visual name="visual">
+          <pose>-0.014 -0.014 -0.007 0 0 0</pose>
+          <geometry>
+            <mesh>
+              <uri>../cad/Toe1.STL</uri>
+              <scale>0.001 0.001 0.001</scale>
+            </mesh>
+          </geometry>
+          <material>
+            <ambient>0.8 0.7 0.2 1</ambient>
+            <diffuse>0.8 0.7 0.2 1</diffuse>
+            <specular>0.2 0.2 0.2 1</specular>
+          </material>
+        </visual>
+      </link>
+
+      <!-- Toe 1 joint (foot -> toe1): unactuated, limited to the paper's range. -->
+      <joint name="right_toe1_joint" type="revolute">
+        <parent>right_foot</parent>
+        <child>right_toe1</child>
+        <axis>
+          <xyz>0 0 1</xyz>
+          <!-- Paper range [-90, 60] deg; this pose is 0.00 deg,
+               so relative to it: [-90.00, 60.00] deg. -->
+          <limit>
+            <lower>-1.570796</lower>
+            <upper>1.047198</upper>
+          </limit>
+        </axis>
+      </joint>
+
+      <!-- Toe 2. The link origin is its proximal joint: the 12 mm hole at (11, 11) mm
+           in the STL. Its distal hole is at (117, 11) mm, 106 mm away (the paper's
+           toe2 length). Pose relative to the toe1 frame: origin on toe1's distal
+           hole (0.142 m along toe1 +x). The 12 mm plate sits 1 mm outside toe1's
+           inner (-z) face, the same side as the foot. Zero yaw keeps it in line
+           with toe1. -->
+      <link name="right_toe2">
+        <pose relative_to="right_toe1">0.142 0 -0.014 0 0 0</pose>
+        <inertial>
+          <!-- CoM from the STL, relative to the joint. Mass from the paper (0.45 kg). -->
+          <pose>0.0537 0.00086 0 0 0 0</pose>
+          <mass>0.45</mass>
+          <inertia>
+            <ixx>3.1802e-05</ixx><iyy>5.8380e-04</iyy><izz>6.0480e-04</izz>
+            <ixy>1.0888e-06</ixy><ixz>0</ixz><iyz>0</iyz>
+          </inertia>
+        </inertial>
+        <!-- Collision uses a box matching the mesh's bounding box (0.128 x 0.0313 x 0.012 m). -->
+        <collision name="collision">
+          <pose>0.05296 0.00464 0 0 0 0</pose>
+          <geometry><box><size>0.1279 0.0313 0.012</size></box></geometry>
+        </collision>
+        <visual name="visual">
+          <pose>-0.011 -0.011 -0.006 0 0 0</pose>
+          <geometry>
+            <mesh>
+              <uri>../cad/Toe2.STL</uri>
+              <scale>0.001 0.001 0.001</scale>
+            </mesh>
+          </geometry>
+          <material>
+            <ambient>0.6 0.3 0.7 1</ambient>
+            <diffuse>0.6 0.3 0.7 1</diffuse>
+            <specular>0.2 0.2 0.2 1</specular>
+          </material>
+        </visual>
+      </link>
+
+      <!-- Toe 2 joint (toe1 -> toe2): unactuated, limited to the paper's range. -->
+      <joint name="right_toe2_joint" type="revolute">
+        <parent>right_toe1</parent>
+        <child>right_toe2</child>
+        <axis>
+          <xyz>0 0 1</xyz>
+          <!-- Paper range [-50, 60] deg; this pose is 0.00 deg,
+               so relative to it: [-50.00, 60.00] deg. -->
+          <limit>
+            <lower>-0.872665</lower>
+            <upper>1.047198</upper>
+          </limit>
+        </axis>
+      </joint>
+
+      <!-- Toe 3 (tip). The link origin is its proximal joint: the 12 mm hole at
+           (9, 9) mm in the STL. Its distal hole is at (80, 9) mm, 71 mm away (the
+           paper's toe3 length). Pose relative to the toe2 frame: origin on toe2's
+           distal hole (0.106 m along toe2 +x). The 10 mm plate sits 1 mm outside
+           toe2's outer (+z) face. Zero yaw keeps it in line with toe2. -->
+      <link name="right_toe3">
+        <pose relative_to="right_toe2">0.106 0 0.012 0 0 0</pose>
+        <inertial>
+          <!-- CoM from the STL, relative to the joint. Mass from the paper (0.30 kg). -->
+          <pose>0.03626 0.00096 0 0 0 0</pose>
+          <mass>0.30</mass>
+          <inertia>
+            <ixx>1.4092e-05</ixx><iyy>1.5023e-04</iyy><izz>1.5933e-04</izz>
+            <ixy>5.9745e-07</ixy><ixz>0</ixz><iyz>0</iyz>
+          </inertia>
+        </inertial>
+        <!-- Collision uses a box matching the mesh's bounding box (0.089 x 0.0267 x 0.010 m). -->
+        <collision name="collision">
+          <pose>0.03547 0.00435 0 0 0 0</pose>
+          <geometry><box><size>0.0889 0.0267 0.01</size></box></geometry>
+        </collision>
+        <visual name="visual">
+          <pose>-0.009 -0.009 -0.005 0 0 0</pose>
+          <geometry>
+            <mesh>
+              <uri>../cad/Toe3.STL</uri>
+              <scale>0.001 0.001 0.001</scale>
+            </mesh>
+          </geometry>
+          <material>
+            <ambient>0.2 0.6 0.7 1</ambient>
+            <diffuse>0.2 0.6 0.7 1</diffuse>
+            <specular>0.2 0.2 0.2 1</specular>
+          </material>
+        </visual>
+      </link>
+
+      <!-- Toe 3 joint (toe2 -> toe3): unactuated, limited to the paper's range. -->
+      <joint name="right_toe3_joint" type="revolute">
+        <parent>right_toe2</parent>
+        <child>right_toe3</child>
+        <axis>
+          <xyz>0 0 1</xyz>
+          <!-- Paper range [-30, 30] deg; this pose is 0.00 deg,
+               so relative to it: [-30.00, 30.00] deg. -->
+          <limit>
+            <lower>-0.523599</lower>
+            <upper>0.523599</upper>
+          </limit>
+        </axis>
+      </joint>
+
+      <!-- Achilles. The link origin is its upper hole: the 12 mm hole at (13, 13) mm
+           in the STL. Its lower hole is at (667, 13) mm, 654 mm away (the paper's
+           achilles length).
+           Upper end: pinned to the femur's 12 mm hole at (308, 49) mm, which is
+           (0.225, 0.015) m from the hip, 60 mm above the knee.
+           Lower end: pinned to the foot's 12 mm heel hole at (14, 19) mm, 40 mm
+           behind the ankle. 60 mm / 40 mm gives the paper's 1.5 knee-to-ankle ratio.
+           Pose relative to the femur frame: the 12 mm plate sits 1 mm off the
+           femur's inner (-z) face, between the femur and the torso, so the foot
+           is sandwiched between the tibia and the achilles. Yaw 58.45 deg points
+           it from the femur hole to the foot's heel hole at the starting pose. -->
+      <link name="right_achilles">
+        <pose relative_to="right_femur">0.225 0.015 -0.018 0 0 1.020074</pose>
+        <inertial>
+          <!-- CoM from the STL, relative to the upper hole. Mass from the paper (0.30 kg). -->
+          <pose>0.327 0 0 0 0 0</pose>
+          <mass>0.30</mass>
+          <inertia>
+            <ixx>1.0308e-05</ixx><iyy>1.2446e-02</iyy><izz>1.2449e-02</izz>
+            <ixy>0</ixy><ixz>0</ixz><iyz>0</iyz>
+          </inertia>
+        </inertial>
+        <!-- Collision uses a box matching the mesh's bounding box (0.680 x 0.026 x 0.012 m). -->
+        <collision name="collision">
+          <pose>0.32696 0 0 0 0 0</pose>
+          <geometry><box><size>0.6799 0.026 0.012</size></box></geometry>
+        </collision>
+        <visual name="visual">
+          <pose>-0.013 -0.013 -0.006 0 0 0</pose>
+          <geometry>
+            <mesh>
+              <uri>../cad/Achilles.STL</uri>
+              <scale>0.001 0.001 0.001</scale>
+            </mesh>
+          </geometry>
+          <material>
+            <ambient>0.85 0.85 0.85 1</ambient>
+            <diffuse>0.85 0.85 0.85 1</diffuse>
+            <specular>0.2 0.2 0.2 1</specular>
+          </material>
+        </visual>
+      </link>
+
+      <!-- Achilles upper hinge (femur -> achilles): an ordinary revolute joint. -->
+      <joint name="right_achilles_hinge" type="revolute">
+        <parent>right_femur</parent>
+        <child>right_achilles</child>
+        <axis>
+          <xyz>0 0 1</xyz>
+        </axis>
+      </joint>
+
+      <!-- Achilles lower pin (achilles -> foot heel). This closes the loop
+           femur -> tibia -> foot -> achilles -> femur, which DART can't build as a
+           joint, so the AchillesCoupling plugin holds the two holes together with
+           a stiff spring-damper. point_b's z of -0.020 m puts the foot's heel point
+           on the achilles' mid-plane, so the spring has no sideways pull.
+           Build: cmake -S plugins/achilles_coupling -B build && cmake --build build
+           Run with: GZ_SIM_SYSTEM_PLUGIN_PATH=$PWD/build/lib -->
+      <plugin filename="AchillesCoupling" name="fastrunner::AchillesCoupling">
+        <link_a>right_achilles</link_a>
+        <point_a>0.654 0 0</point_a>
+        <link_b>right_foot</link_b>
+        <point_b>-0.040 0 -0.020</point_b>
+        <stiffness>5e4</stiffness>
+        <damping>50</damping>
+        <print_every>0</print_every>
+      </plugin>
+
+      <!-- ===================== Left leg =====================
+           Mirror image of the right leg through the torso's mid-plane
+           (torso z = 0), on the torso's -z side (world +y). It uses the same
+           parent chain, and every link pose relative to its parent keeps its x,
+           y and yaw, with z negated. The plates are symmetric through their
+           thickness, so meshes, inertias and joint axes (+z) are unchanged, and
+           the same joint angle gives the mirrored motion. -->
+      <!-- Femur. The link origin is the hip axis: the 24 mm hole at (83, 34) mm
+           in the STL, which lines up with the torso's 24 mm centre hole. The
+           knee hole is at (366, 34) mm, 283 mm away (the paper's femur length).
+           Pose relative to the torso frame: the femur's 22 mm plate sits 14 mm
+           outside the torso's -z face, leaving room for the 12 mm achilles
+           (plus 1 mm gaps) on the femur's inner side. Yaw -90 deg points hip->knee
+           (STL +x) along torso -y, which is straight down with the torso's
+           current roll of 90 deg. -->
+      <link name="left_femur">
+        <pose relative_to="torso">0 0 -0.105 0 0 -1.5708</pose>
+        <inertial>
+          <!-- CoM from the STL, relative to the hip axis. Mass from the paper (2.10 kg). -->
+          <pose>0.11632 0.03315 0 0 0 0</pose>
+          <mass>2.10</mass>
+          <inertia>
+            <ixx>0.00226</ixx><iyy>0.02383</iyy><izz>0.02592</izz>
+            <ixy>-0.00060</ixy><ixz>0</ixz><iyz>0</iyz>
+          </inertia>
+        </inertial>
+        <!-- Collision uses a box matching the mesh's bounding box (0.393 x 0.146 x 0.022 m). -->
+        <collision name="collision">
+          <pose>0.11345 0.039 0 0 0 0</pose>
+          <geometry><box><size>0.393 0.146 0.022</size></box></geometry>
+        </collision>
+        <visual name="visual">
+          <pose>-0.083 -0.034 -0.011 0 0 0</pose>
+          <geometry>
+            <mesh>
+              <uri>../cad/Femur 1.STL</uri>
+              <scale>0.001 0.001 0.001</scale>
+            </mesh>
+          </geometry>
+          <material>
+            <ambient>0.8 0.5 0.2 1</ambient>
+            <diffuse>0.8 0.5 0.2 1</diffuse>
+            <specular>0.2 0.2 0.2 1</specular>
+          </material>
+        </visual>
+      </link>
+
+      <!-- Hip: unactuated, limited to the paper's range. The axis is the torso's z axis
+           (the disc's thickness direction), expressed in the femur frame. -->
+      <joint name="left_hip" type="revolute">
+        <parent>torso</parent>
+        <child>left_femur</child>
+        <axis>
+          <xyz>0 0 1</xyz>
+          <!-- Paper range [-90, 10] deg; this pose is -90.00 deg,
+               so relative to it: [0.00, 100.00] deg. -->
+          <limit>
+            <lower>0.000000</lower>
+            <upper>1.745329</upper>
+          </limit>
+        </axis>
+      </joint>
+
+      <!-- Tibia. The link origin is the knee axis: the 16 mm hole at (91, 54.5) mm
+           in the STL, matching the femur's 16 mm knee hole. The ankle hole is at
+           (728, 54.5) mm, 637 mm away (the paper's tibia length).
+           Pose relative to the femur frame: origin on the femur's knee hole
+           (0.283 m along femur +x). The 18 mm plate sits 1 mm outside the femur's
+           outer (-z) face. Yaw +60 deg bends the knee (toward world +x). This
+           starting bend is chosen so the achilles four-bar closes exactly with
+           a ~90 deg transmission angle; a straight leg is a singular four-bar. -->
+      <link name="left_tibia">
+        <pose relative_to="left_femur">0.283 0 -0.021 0 0 1.047198</pose>
+        <inertial>
+          <!-- CoM from the STL, relative to the knee axis. Mass from the paper (1.50 kg). -->
+          <pose>0.3349 -0.00332 0 0 0 0</pose>
+          <mass>1.50</mass>
+          <inertia>
+            <ixx>0.00049</ixx><iyy>0.08819</iyy><izz>0.08859</izz>
+            <ixy>0.00189</ixy><ixz>0</ixz><iyz>0</iyz>
+          </inertia>
+        </inertial>
+        <!-- Collision uses a box matching the mesh's bounding box (0.850 x 0.0885 x 0.018 m). -->
+        <collision name="collision">
+          <pose>0.334 -0.01027 0 0 0 0</pose>
+          <geometry><box><size>0.85 0.0885 0.018</size></box></geometry>
+        </collision>
+        <visual name="visual">
+          <pose>-0.091 -0.0545 -0.009 0 0 0</pose>
+          <geometry>
+            <mesh>
+              <uri>../cad/Tibia.STL</uri>
+              <scale>0.001 0.001 0.001</scale>
+            </mesh>
+          </geometry>
+          <material>
+            <ambient>0.3 0.6 0.3 1</ambient>
+            <diffuse>0.3 0.6 0.3 1</diffuse>
+            <specular>0.2 0.2 0.2 1</specular>
+          </material>
+        </visual>
+      </link>
+
+      <!-- Knee: unactuated, limited to the paper's range. Axis is the femur/tibia z axis. -->
+      <joint name="left_knee" type="revolute">
+        <parent>left_femur</parent>
+        <child>left_tibia</child>
+        <axis>
+          <xyz>0 0 1</xyz>
+          <!-- Paper range [50, 115] deg; this pose is 60.00 deg,
+               so relative to it: [-10.00, 55.00] deg. -->
+          <limit>
+            <lower>-0.174533</lower>
+            <upper>0.959931</upper>
+          </limit>
+        </axis>
+      </joint>
+
+      <!-- Foot. The link origin is the ankle axis: the 16 mm hole at (54, 19) mm
+           in the STL, matching the tibia's 16 mm ankle hole. The toe hole is at
+           (585, 19) mm, 531 mm away (the paper's foot length).
+           Pose relative to the tibia frame: origin on the tibia's ankle hole
+           (0.637 m along tibia +x). The 18 mm plate sits 1 mm off the tibia's
+           inner (+z) face, so it is sandwiched between the tibia and the
+           achilles. Yaw -91.07 deg is the ankle angle that closes the achilles
+           four-bar exactly at the 60 deg knee bend. -->
+      <link name="left_foot">
+        <pose relative_to="left_tibia">0.637 0 0.019 0 0 -1.589543</pose>
+        <inertial>
+          <!-- CoM from the STL, relative to the ankle axis. Mass from the paper (1.50 kg). -->
+          <pose>0.25458 0.00077 0 0 0 0</pose>
+          <mass>1.50</mass>
+          <inertia>
+            <ixx>0.00030</ixx><iyy>0.04682</iyy><izz>0.04703</izz>
+            <ixy>0.00005</ixy><ixz>0</ixz><iyz>0</iyz>
+          </inertia>
+        </inertial>
+        <!-- Collision uses a box matching the mesh's bounding box (0.604 x 0.057 x 0.018 m). -->
+        <collision name="collision">
+          <pose>0.24795 0.0095 0 0 0 0</pose>
+          <geometry><box><size>0.6039 0.057 0.018</size></box></geometry>
+        </collision>
+        <visual name="visual">
+          <pose>-0.054 -0.019 -0.009 0 0 0</pose>
+          <geometry>
+            <mesh>
+              <uri>../cad/Foot.STL</uri>
+              <scale>0.001 0.001 0.001</scale>
+            </mesh>
+          </geometry>
+          <material>
+            <ambient>0.7 0.3 0.3 1</ambient>
+            <diffuse>0.7 0.3 0.3 1</diffuse>
+            <specular>0.2 0.2 0.2 1</specular>
+          </material>
+        </visual>
+      </link>
+
+      <!-- Ankle: unactuated, limited to the paper's range. Axis is the tibia/foot z axis. -->
+      <joint name="left_ankle" type="revolute">
+        <parent>left_tibia</parent>
+        <child>left_foot</child>
+        <axis>
+          <xyz>0 0 1</xyz>
+          <!-- Paper range [-155, 0] deg; this pose is -91.07 deg,
+               so relative to it: [-63.93, 91.07] deg. -->
+          <limit>
+            <lower>-1.115717</lower>
+            <upper>1.589543</upper>
+          </limit>
+        </axis>
+      </joint>
+
+      <!-- Toe 1. The link origin is its proximal joint: the 12 mm hole at (14, 14) mm
+           in the STL. Its distal hole is at (156, 14) mm, 142 mm away (the paper's
+           toe1 length). Pose relative to the foot frame: origin on the foot's toe
+           hole (0.531 m along foot +x). The 14 mm plate sits 1 mm outside the
+           foot's outer (-z) face. Zero yaw keeps it in line with the foot. -->
+      <link name="left_toe1">
+        <pose relative_to="left_foot">0.531 0 -0.017 0 0 0</pose>
+        <inertial>
+          <!-- CoM from the STL, relative to the joint. Mass from the paper (0.60 kg). -->
+          <pose>0.07153 0.00072 0 0 0 0</pose>
+          <mass>0.60</mass>
+          <inertia>
+            <ixx>6.2263e-05</ixx><iyy>1.4529e-03</iyy><izz>1.4956e-03</izz>
+            <ixy>1.4147e-06</ixy><ixz>0</ixz><iyz>0</iyz>
+          </inertia>
+        </inertial>
+        <!-- Collision uses a box matching the mesh's bounding box (0.170 x 0.0382 x 0.014 m). -->
+        <collision name="collision">
+          <pose>0.07095 0.0051 0 0 0 0</pose>
+          <geometry><box><size>0.1699 0.0382 0.014</size></box></geometry>
+        </collision>
+        <visual name="visual">
+          <pose>-0.014 -0.014 -0.007 0 0 0</pose>
+          <geometry>
+            <mesh>
+              <uri>../cad/Toe1.STL</uri>
+              <scale>0.001 0.001 0.001</scale>
+            </mesh>
+          </geometry>
+          <material>
+            <ambient>0.8 0.7 0.2 1</ambient>
+            <diffuse>0.8 0.7 0.2 1</diffuse>
+            <specular>0.2 0.2 0.2 1</specular>
+          </material>
+        </visual>
+      </link>
+
+      <!-- Toe 1 joint (foot -> toe1): unactuated, limited to the paper's range. -->
+      <joint name="left_toe1_joint" type="revolute">
+        <parent>left_foot</parent>
+        <child>left_toe1</child>
+        <axis>
+          <xyz>0 0 1</xyz>
+          <!-- Paper range [-90, 60] deg; this pose is 0.00 deg,
+               so relative to it: [-90.00, 60.00] deg. -->
+          <limit>
+            <lower>-1.570796</lower>
+            <upper>1.047198</upper>
+          </limit>
+        </axis>
+      </joint>
+
+      <!-- Toe 2. The link origin is its proximal joint: the 12 mm hole at (11, 11) mm
+           in the STL. Its distal hole is at (117, 11) mm, 106 mm away (the paper's
+           toe2 length). Pose relative to the toe1 frame: origin on toe1's distal
+           hole (0.142 m along toe1 +x). The 12 mm plate sits 1 mm outside toe1's
+           inner (+z) face, the same side as the foot. Zero yaw keeps it in line
+           with toe1. -->
+      <link name="left_toe2">
+        <pose relative_to="left_toe1">0.142 0 0.014 0 0 0</pose>
+        <inertial>
+          <!-- CoM from the STL, relative to the joint. Mass from the paper (0.45 kg). -->
+          <pose>0.0537 0.00086 0 0 0 0</pose>
+          <mass>0.45</mass>
+          <inertia>
+            <ixx>3.1802e-05</ixx><iyy>5.8380e-04</iyy><izz>6.0480e-04</izz>
+            <ixy>1.0888e-06</ixy><ixz>0</ixz><iyz>0</iyz>
+          </inertia>
+        </inertial>
+        <!-- Collision uses a box matching the mesh's bounding box (0.128 x 0.0313 x 0.012 m). -->
+        <collision name="collision">
+          <pose>0.05296 0.00464 0 0 0 0</pose>
+          <geometry><box><size>0.1279 0.0313 0.012</size></box></geometry>
+        </collision>
+        <visual name="visual">
+          <pose>-0.011 -0.011 -0.006 0 0 0</pose>
+          <geometry>
+            <mesh>
+              <uri>../cad/Toe2.STL</uri>
+              <scale>0.001 0.001 0.001</scale>
+            </mesh>
+          </geometry>
+          <material>
+            <ambient>0.6 0.3 0.7 1</ambient>
+            <diffuse>0.6 0.3 0.7 1</diffuse>
+            <specular>0.2 0.2 0.2 1</specular>
+          </material>
+        </visual>
+      </link>
+
+      <!-- Toe 2 joint (toe1 -> toe2): unactuated, limited to the paper's range. -->
+      <joint name="left_toe2_joint" type="revolute">
+        <parent>left_toe1</parent>
+        <child>left_toe2</child>
+        <axis>
+          <xyz>0 0 1</xyz>
+          <!-- Paper range [-50, 60] deg; this pose is 0.00 deg,
+               so relative to it: [-50.00, 60.00] deg. -->
+          <limit>
+            <lower>-0.872665</lower>
+            <upper>1.047198</upper>
+          </limit>
+        </axis>
+      </joint>
+
+      <!-- Toe 3 (tip). The link origin is its proximal joint: the 12 mm hole at
+           (9, 9) mm in the STL. Its distal hole is at (80, 9) mm, 71 mm away (the
+           paper's toe3 length). Pose relative to the toe2 frame: origin on toe2's
+           distal hole (0.106 m along toe2 +x). The 10 mm plate sits 1 mm outside
+           toe2's outer (-z) face. Zero yaw keeps it in line with toe2. -->
+      <link name="left_toe3">
+        <pose relative_to="left_toe2">0.106 0 -0.012 0 0 0</pose>
+        <inertial>
+          <!-- CoM from the STL, relative to the joint. Mass from the paper (0.30 kg). -->
+          <pose>0.03626 0.00096 0 0 0 0</pose>
+          <mass>0.30</mass>
+          <inertia>
+            <ixx>1.4092e-05</ixx><iyy>1.5023e-04</iyy><izz>1.5933e-04</izz>
+            <ixy>5.9745e-07</ixy><ixz>0</ixz><iyz>0</iyz>
+          </inertia>
+        </inertial>
+        <!-- Collision uses a box matching the mesh's bounding box (0.089 x 0.0267 x 0.010 m). -->
+        <collision name="collision">
+          <pose>0.03547 0.00435 0 0 0 0</pose>
+          <geometry><box><size>0.0889 0.0267 0.01</size></box></geometry>
+        </collision>
+        <visual name="visual">
+          <pose>-0.009 -0.009 -0.005 0 0 0</pose>
+          <geometry>
+            <mesh>
+              <uri>../cad/Toe3.STL</uri>
+              <scale>0.001 0.001 0.001</scale>
+            </mesh>
+          </geometry>
+          <material>
+            <ambient>0.2 0.6 0.7 1</ambient>
+            <diffuse>0.2 0.6 0.7 1</diffuse>
+            <specular>0.2 0.2 0.2 1</specular>
+          </material>
+        </visual>
+      </link>
+
+      <!-- Toe 3 joint (toe2 -> toe3): unactuated, limited to the paper's range. -->
+      <joint name="left_toe3_joint" type="revolute">
+        <parent>left_toe2</parent>
+        <child>left_toe3</child>
+        <axis>
+          <xyz>0 0 1</xyz>
+          <!-- Paper range [-30, 30] deg; this pose is 0.00 deg,
+               so relative to it: [-30.00, 30.00] deg. -->
+          <limit>
+            <lower>-0.523599</lower>
+            <upper>0.523599</upper>
+          </limit>
+        </axis>
+      </joint>
+
+      <!-- Achilles. The link origin is its upper hole: the 12 mm hole at (13, 13) mm
+           in the STL. Its lower hole is at (667, 13) mm, 654 mm away (the paper's
+           achilles length).
+           Upper end: pinned to the femur's 12 mm hole at (308, 49) mm, which is
+           (0.225, 0.015) m from the hip, 60 mm above the knee.
+           Lower end: pinned to the foot's 12 mm heel hole at (14, 19) mm, 40 mm
+           behind the ankle. 60 mm / 40 mm gives the paper's 1.5 knee-to-ankle ratio.
+           Pose relative to the femur frame: the 12 mm plate sits 1 mm off the
+           femur's inner (+z) face, between the femur and the torso, so the foot
+           is sandwiched between the tibia and the achilles. Yaw 58.45 deg points
+           it from the femur hole to the foot's heel hole at the starting pose. -->
+      <link name="left_achilles">
+        <pose relative_to="left_femur">0.225 0.015 0.018 0 0 1.020074</pose>
+        <inertial>
+          <!-- CoM from the STL, relative to the upper hole. Mass from the paper (0.30 kg). -->
+          <pose>0.327 0 0 0 0 0</pose>
+          <mass>0.30</mass>
+          <inertia>
+            <ixx>1.0308e-05</ixx><iyy>1.2446e-02</iyy><izz>1.2449e-02</izz>
+            <ixy>0</ixy><ixz>0</ixz><iyz>0</iyz>
+          </inertia>
+        </inertial>
+        <!-- Collision uses a box matching the mesh's bounding box (0.680 x 0.026 x 0.012 m). -->
+        <collision name="collision">
+          <pose>0.32696 0 0 0 0 0</pose>
+          <geometry><box><size>0.6799 0.026 0.012</size></box></geometry>
+        </collision>
+        <visual name="visual">
+          <pose>-0.013 -0.013 -0.006 0 0 0</pose>
+          <geometry>
+            <mesh>
+              <uri>../cad/Achilles.STL</uri>
+              <scale>0.001 0.001 0.001</scale>
+            </mesh>
+          </geometry>
+          <material>
+            <ambient>0.85 0.85 0.85 1</ambient>
+            <diffuse>0.85 0.85 0.85 1</diffuse>
+            <specular>0.2 0.2 0.2 1</specular>
+          </material>
+        </visual>
+      </link>
+
+      <!-- Achilles upper hinge (femur -> achilles): an ordinary revolute joint. -->
+      <joint name="left_achilles_hinge" type="revolute">
+        <parent>left_femur</parent>
+        <child>left_achilles</child>
+        <axis>
+          <xyz>0 0 1</xyz>
+        </axis>
+      </joint>
+
+      <!-- Achilles lower pin (achilles -> foot heel). This closes the loop
+           femur -> tibia -> foot -> achilles -> femur, which DART can't build as a
+           joint, so the AchillesCoupling plugin holds the two holes together with
+           a stiff spring-damper. point_b's z of -0.020 m puts the foot's heel point
+           on the achilles' mid-plane, so the spring has no sideways pull.
+           Build: cmake -S plugins/achilles_coupling -B build && cmake --build build
+           Run with: GZ_SIM_SYSTEM_PLUGIN_PATH=$PWD/build/lib -->
+      <plugin filename="AchillesCoupling" name="fastrunner::AchillesCoupling">
+        <link_a>left_achilles</link_a>
+        <point_a>0.654 0 0</point_a>
+        <link_b>left_foot</link_b>
+        <point_b>-0.040 0 0.020</point_b>
+        <stiffness>5e4</stiffness>
+        <damping>50</damping>
+        <print_every>0</print_every>
+      </plugin>
+    </model>
+  </world>
+</sdf>
